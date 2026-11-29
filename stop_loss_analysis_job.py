@@ -15,6 +15,7 @@ import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -160,6 +161,11 @@ def build_paths(trades, forex, td, forecasts=None):
 
 
 def run(dry_run: bool = False) -> None:
+    from config import TUNING_PAUSED_UNTIL  # 29 Nov 2026: auto-tuning paused (user decision) so the new rules can be measured
+
+    if datetime.now(timezone.utc).astimezone(ZoneInfo("America/New_York")).date().isoformat() < TUNING_PAUSED_UNTIL:
+        print(f"[tuning] paused until {TUNING_PAUSED_UNTIL} (user decision, 29 Nov 2026): nothing computed, nothing applied")
+        return
     now = datetime.now(timezone.utc)
     trades = get_closed_trades_for_analysis(now - timedelta(days=LOOKBACK_DAYS))
     if len(trades) < sla.MIN_TRADES:

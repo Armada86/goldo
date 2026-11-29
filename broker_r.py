@@ -61,7 +61,12 @@ NOT_ON_FOREX_F = "Broker F already has a trade"
 
 
 def forex_mode() -> str:
-    """'live' only when the FOREX_R_MODE environment variable (the repo variable of the same name, passed by poll.yml) is 'live'."""
+    """'live' only when config.R_LIVE_ENABLED is True (False since 29 Nov 2026, user decision) AND the FOREX_R_MODE environment variable
+    (the repo variable of the same name, passed by forex_watch.yml) is 'live'."""
+    from config import R_LIVE_ENABLED
+
+    if not R_LIVE_ENABLED:
+        return "paper"
     return "live" if os.environ.get("FOREX_R_MODE", "paper").strip().lower() == "live" else "paper"
 
 

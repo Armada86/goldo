@@ -168,7 +168,7 @@ def broker_b_entry_rules_html(as_of=None) -> str:
         ("DXY", f"Skip a Buy if DXY rose, or a Sell if it fell, by &ge; {v('dxy_threshold')} over 15 min, on 3 polls in a row."),
         (
             "ADX(14)",
-            f"Fades blocked at ADX &ge; {v('adx_trending')} while ADX is still rising; breakouts blocked at ADX &lt; {v('adx_chop')}.",
+            f"Fades blocked at ADX &ge; {v('adx_trending')} while ADX is still rising (off at 99); fades (from 29 Nov 2026) and breakouts blocked at ADX &lt; {v('adx_chop')}.",
         ),
         (
             "RSI(14)",
