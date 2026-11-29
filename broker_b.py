@@ -407,7 +407,9 @@ def _adx_confirms(
     scenario_name: str, adx_value: float | None, rules: dict | None = None, adx_rising: bool | None = None
 ) -> tuple[bool, str | None, str | None]:
     """(ok, category, detail) -- ADX(14) as a regime switch: the two fade rules bet on a level holding,
-    so they're blocked in a real trend (ADX >= ADX_TRENDING_THRESHOLD); the two breakout rules bet on
+    so they're blocked in a real trend (ADX >= ADX_TRENDING_THRESHOLD; switched off 29 Nov 2026 by a block_rules row with
+    adx_trending 99, since blocked fades at high ADX replayed +$90) and, since 29 Nov 2026, with no trend at all (ADX <
+    ADX_CHOP_THRESHOLD, same cutoff as the breakouts); the two breakout rules bet on
     a level breaking with follow-through, so they're blocked when there's no trend (ADX <
     ADX_CHOP_THRESHOLD). The fade block only applies while the trend is still
     strengthening (6 Oct 2026): `adx_rising` (data_fetcher.gold_adx_rising_from_candles(): ADX above the
@@ -427,6 +429,12 @@ def _adx_confirms(
             False,
             f"ADX({ADX_PERIOD}) shows no trend for a breakout (threshold < {adx_chop:g})",
             f"ADX({ADX_PERIOD}) shows no trend for a breakout: {adx_value:.1f} (< {adx_chop:g})",
+        )
+    if adx_value < adx_chop:  # 29 Nov 2026 (user decision): fades also need a minimum trend, like the breakouts (ADX < 20 fades: 41 trades, -$142)
+        return (
+            False,
+            f"ADX({ADX_PERIOD}) shows no trend for a fade (threshold < {adx_chop:g})",
+            f"ADX({ADX_PERIOD}) shows no trend for a fade: {adx_value:.1f} (< {adx_chop:g})",
         )
     if adx_value < adx_trending:
         return True, None, None

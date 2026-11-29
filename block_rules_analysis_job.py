@@ -11,6 +11,7 @@ on every run, changed or not, so the table doubles as a log of runs; the newest 
 
 import sys
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -150,6 +151,11 @@ def build_events(trades: list[dict], blocked: list[dict], first_ts, now) -> tupl
 
 
 def run(dry_run: bool = False) -> None:
+    from config import TUNING_PAUSED_UNTIL  # 29 Nov 2026: auto-tuning paused (user decision) so the new rules can be measured
+
+    if datetime.now(timezone.utc).astimezone(ZoneInfo("America/New_York")).date().isoformat() < TUNING_PAUSED_UNTIL:
+        print(f"[tuning] paused until {TUNING_PAUSED_UNTIL} (user decision, 29 Nov 2026): nothing computed, nothing applied")
+        return
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=LOOKBACK_DAYS)
     trades = [t for t in get_closed_trades_for_analysis(since) if t["broker"] == "F"]

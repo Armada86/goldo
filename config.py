@@ -168,7 +168,7 @@ RSI_OVERSOLD_THRESHOLD = 30
 # trades (entry_context logs adx14 on every trade so they can be).
 ADX_PERIOD = 14
 ADX_TRENDING_THRESHOLD = 25  # at/above: a real trend -- fades are blocked (RSI blocks are never waived)
-ADX_CHOP_THRESHOLD = 20  # below: no trend -- breakouts and Broker A's momentum consensus are blocked
+ADX_CHOP_THRESHOLD = 20  # below: no trend -- breakouts, (since 29 Nov 2026) Broker B/F fades and Broker A's momentum consensus are blocked
 # Broker B's breakout ADX cutoff (block_rules.adx_chop) is never allowed below this, even if the block_rules table says so
 # (6 Oct 2026: BRA had lowered it to 18 and B #48 bought a breakout at ADX 18.54 and lost the full stop). BRA's grid starts here too.
 ADX_CHOP_FLOOR = 20
@@ -285,3 +285,10 @@ R_LEVEL_STEP = 5.0               # round-number candidates every $5 (guarantees 
 R_TA_INTERVAL_MINUTES = 30       # a new short-range TA every half hour (ET :00 / :30 slots, 7am-5pm weekdays)
 R_TA_FORECAST_MAX_AGE_MINUTES = 40   # Broker R ignores a short-range forecast older than this (a missed run must not leave stale levels armed)
 R_MAX_TRADES_PER_LEVEL = 2       # like Broker B: a level re-arms only after a win, at most this many trades per forecast row
+
+# 29 Nov 2026 (user decisions after the full study rerun):
+# Broker R may not place real FOREX.com demo orders any more (R live: 147 trades -$110.84; paper -$19.92). R keeps trading as paper.
+# Re-enable only by setting this True AND FOREX_R_MODE=live.
+R_LIVE_ENABLED = False
+# SLA and BRA auto-tuning (stop loss / block rules) is paused until this date (ET) so the new settings can be measured; the jobs only print.
+TUNING_PAUSED_UNTIL = "2026-12-28"
