@@ -372,8 +372,8 @@ def load_broker_pnl_for_date(d) -> dict:
             cur.execute("SELECT to_regclass(%s)", (table,))
             out[key] = totals(cur, table, extra) if cur.fetchone()[0] is not None else dict(zero)
     # Broker B is left out of the total: B and F trade the same rules, so counting both would count each level twice (user request, 5 Nov 2026).
-    # Broker R counts only its live (FOREX.com demo) trades in the total; its paper trades are shown but not added (user request, 16 Nov 2026). Broker A (paper) is added to the total again (user request, 25 Nov 2026).
-    out["total"] = {k: sum(out[b][k] for b in ("broker_f", "broker_k", "broker_r_live", "broker_a")) for k in zero}
+    # Broker R: live was the only part of R in the total (16 Nov 2026); R live is deactivated, so R paper is counted in the total too (user request, 3 Dec 2026). Broker A (paper) is added to the total again (user request, 25 Nov 2026).
+    out["total"] = {k: sum(out[b][k] for b in ("broker_f", "broker_k", "broker_r_live", "broker_r_paper", "broker_a")) for k in zero}
     out["broker_b"] = broker_b
     return out
 
