@@ -68,9 +68,9 @@ def render() -> None:
     brokers = list(daily.columns)
     week_start = daily.index - pd.to_timedelta(daily.index.weekday, unit="D")
     header = "".join(f"<th style='text-align:right;'>{b}</th>" for b in brokers)
-    # Last column: F + R live + K + A (Broker B and Broker R paper are left out; user request, 6 and 16 Nov 2026; A added 25 Nov 2026).
-    counted = ["F live", "R live", "K paper", "A paper"]
-    header += "<th style='text-align:right;'>Total (A+K+R live+F live)</th>"
+    # Last column: F + R live + R paper + K + A (Broker B is left out; user request 6 Nov 2026; A added 25 Nov; R paper added 3 Dec 2026 because R live is deactivated).
+    counted = ["F live", "R live", "R paper", "K paper", "A paper"]
+    header += "<th style='text-align:right;'>Total (A+K+R paper+R live+F live)</th>"
     html = [
         "<style>.goldo-weekly {width:100%;border-collapse:collapse;font-size:13px;}"
         ".goldo-weekly th,.goldo-weekly td {padding:4px 8px;border-bottom:1px solid rgba(128,128,128,.25);}"
