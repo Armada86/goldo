@@ -39,6 +39,18 @@ def check_password(password: str, stored: str) -> bool:
         return False
 
 
+def hash_well_formed(stored: str) -> bool:
+    """True if `stored` looks like `pbkdf2$<iterations>$<salt hex>$<hash hex>` (a pasted secret that lost characters or got quotes/line breaks fails this)."""
+    try:
+        scheme, iterations, salt_hex, hash_hex = stored.split("$")
+        int(iterations)
+        bytes.fromhex(salt_hex)
+        bytes.fromhex(hash_hex)
+        return scheme == "pbkdf2" and len(hash_hex) == 64
+    except Exception:
+        return False
+
+
 def _token(username: str, stored_hash: str, expires: int) -> str:
     mac = hmac.new(stored_hash.encode("utf-8"), f"{username}|{expires}".encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{expires}.{mac}"
@@ -77,6 +89,12 @@ def require_login() -> None:
         st.error("Login is not configured. Add APP_USERNAME and APP_PASSWORD_HASH to the app's secrets (see auth.py).")
         st.stop()
 
+    username, stored_hash = username.strip(), stored_hash.strip().strip('"').strip("'")
+    if not hash_well_formed(stored_hash):
+        st.title("Goldo")
+        st.error("The APP_PASSWORD_HASH secret is malformed (it must be one line starting with pbkdf2$, with no quotes or line breaks inside). Paste it again.")
+        st.stop()
+
     if st.session_state.get("auth_ok"):
         return
     if token_valid(st.query_params.get("t"), username, stored_hash):
@@ -93,8 +111,10 @@ def require_login() -> None:
         entered_password = st.text_input("Password", type="password")
         submitted = st.form_submit_button("Log in")
     if submitted:
-        user_ok = hmac.compare_digest(entered_user.encode("utf-8"), username.encode("utf-8"))
-        pass_ok = check_password(entered_password, stored_hash)  # always computed, so timing does not reveal which part was wrong
+        # Phone keyboards often add a trailing space or capitalise the first letter, so the username is compared trimmed and case-insensitively;
+        # the password is tried exactly and, failing that, without surrounding spaces.
+        user_ok = hmac.compare_digest(entered_user.strip().lower().encode("utf-8"), username.lower().encode("utf-8"))
+        pass_ok = check_password(entered_password, stored_hash) or check_password(entered_password.strip(), stored_hash)  # always computed
         if user_ok and pass_ok:
             st.session_state["auth_ok"] = True
             st.query_params["t"] = _token(username, stored_hash, int(time.time()) + TOKEN_HOURS * 3600)
