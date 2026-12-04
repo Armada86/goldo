@@ -36,6 +36,9 @@ from compare_diagram import render_compare_svg
 from ta_forecast_job import render_diagram_svg
 
 st.set_page_config(page_title="Goldo", layout="wide")
+import auth
+
+auth.require_login()  # login gate (4 Dec 2026): nothing below runs, and no data is read, until the user is logged in
 # 5 min, matching the poll interval -- a manual pull-to-refresh (native mobile browser gesture, not
 # handled by this app) still reloads the page immediately regardless of this interval.
 st.markdown('<meta http-equiv="refresh" content="300">', unsafe_allow_html=True)
@@ -98,6 +101,8 @@ DISPLAY_TZ = ZoneInfo("America/New_York")
 st.title("Goldo")
 now_local = datetime.now(timezone.utc).astimezone(DISPLAY_TZ)
 st.caption(f"Page refreshes every 5 min · last loaded {now_local.strftime('%Y-%m-%d %H:%M:%S %Z')}")
+if st.button("Log out"):
+    auth.logout()
 
 # Top menu. The page lives in the URL (?page=weekly) so the 5-minute meta refresh above doesn't bounce the
 # viewer back to the first page.
