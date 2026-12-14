@@ -292,3 +292,10 @@ R_MAX_TRADES_PER_LEVEL = 2       # like Broker B: a level re-arms only after a w
 R_LIVE_ENABLED = False
 # SLA and BRA auto-tuning (stop loss / block rules) is paused until this date (ET) so the new settings can be measured; the jobs only print.
 TUNING_PAUSED_UNTIL = "2026-12-28"
+
+# 14 Dec 2026 (user decisions after the 12 Dec scorecard):
+# Broker R is deleted from trading: R paper -$154.30 on 163 trades since 30 Nov (-$164 since 12 Oct). False = no new R entries and no short-range TA runs;
+# an R trade still open is managed to its close, and R's history stays in the database and on the dashboard.
+R_ENABLED = False
+# Broker B/F fades blocked at ADX < adx_chop (added 29 Nov) -- reverted: Broker F -$44.22 on 22 trades since 30 Nov, below the -$40 line. False = off.
+FADE_LOW_ADX_BLOCK = False
