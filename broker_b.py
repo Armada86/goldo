@@ -152,6 +152,7 @@ from broker import (
 from trading_control import trading_pause_reason
 from bias_filter import bias_confirms
 from config import (
+    FADE_LOW_ADX_BLOCK,
     ADX_PERIOD,
     ATR_PERIOD,
     RSI_PERIOD,
@@ -430,7 +431,7 @@ def _adx_confirms(
             f"ADX({ADX_PERIOD}) shows no trend for a breakout (threshold < {adx_chop:g})",
             f"ADX({ADX_PERIOD}) shows no trend for a breakout: {adx_value:.1f} (< {adx_chop:g})",
         )
-    if adx_value < adx_chop:  # 29 Nov 2026 (user decision): fades also need a minimum trend, like the breakouts (ADX < 20 fades: 41 trades, -$142)
+    if FADE_LOW_ADX_BLOCK and adx_value < adx_chop:  # 29 Nov 2026 (switched off again 14 Dec 2026, config.FADE_LOW_ADX_BLOCK) (user decision): fades also need a minimum trend, like the breakouts (ADX < 20 fades: 41 trades, -$142)
         return (
             False,
             f"ADX({ADX_PERIOD}) shows no trend for a fade (threshold < {adx_chop:g})",

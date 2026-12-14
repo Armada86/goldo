@@ -123,3 +123,9 @@ Data: 7 weeks, 12 Oct - 27 Nov. Broker F live 91 trades -$45.98; R live 147 -$11
 4. **Broker A and Broker K unchanged** (A keeps its DXY gate: the 68 DXY-only blocked signals replay at -$33). Next look: monthly review **Sat 26 Dec**.
 5. **SLA and BRA paused** until **Mon 28 Dec** (`config.TUNING_PAUSED_UNTIL`). Resume only if the weekly scorecard shows a clear reason.
 6. **Weekly scorecard** every Saturday from 5 Dec (scheduled task) and a daily tripwire check; the monthly review of 26 Dec only reports pass or fail on these rules, with no new pattern search.
+
+## Results of the 12 Dec 2026 scorecard and decisions of 14 Dec 2026 (user)
+- **Rule 1, R: DELETE.** R paper -$154.30 on 163 trades since 30 Nov (-$164 on 305 since 12 Oct). Done: `config.R_ENABLED = False` (no new entries, no short-range TA runs, history kept, R paper out of the totals).
+- **Rule 2, fades need ADX >= 20: REVERT.** Broker F -$58.14 on 21 trades at the 12 Dec scorecard, -$44.22 on 22 on 14 Dec (line: -$40 at 20+ trades). The block ran as designed (no fade opened below ADX 20, about 12 touches blocked) but the removed high-ADX block did not produce the +$90 the study suggested (6 high-ADX fades: -$2). Done: `config.FADE_LOW_ADX_BLOCK = False` and a `block_rules` row with `adx_trending` 28.
+- Unchanged: Broker K (-$8.59, 14 trades), Broker A (-$8.30, 2 trades), stop and trail 15 / 10 / 10, SLA/BRA paused until 28 Dec 2026. Jobs were down 8-10 Dec (GitHub Actions billing; fixed by making the repo public).
+- Next check: the 26 Dec monthly pass/fail; the weekly scorecard and daily tripwire now run from a new start, Tue 15 Dec 2026 07:00 ET.

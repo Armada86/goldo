@@ -29,6 +29,7 @@ from rules import (
     check_value_change_alerts,
 )
 from storage import init_db, save_alert, save_readings
+from config import R_ENABLED
 from ta_short import maybe_run as run_short_ta_if_due
 from ta_rerun_shadow import check_ta_rerun_shadow
 
@@ -125,7 +126,8 @@ def poll_once() -> None:
     # Broker R (5 Nov 2026) -- short-range fade paper broker. First the half-hourly short-range TA (one 5-min candle call per
     # half hour, nothing otherwise); the broker itself trades tick by tick inside forex_watcher.py (forex_r.py). Each isolated so neither can break the rest of the poll.
     try:
-        run_short_ta_if_due(prices.get("gold"))
+        if R_ENABLED:  # 14 Dec 2026: Broker R is deleted from trading, so no more short-range TA runs
+            run_short_ta_if_due(prices.get("gold"))
     except Exception:
         log.exception("Short-range TA (Broker R) failed")
     try:

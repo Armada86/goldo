@@ -32,6 +32,7 @@ from broker_r import (
     reconcile_if_gone,
     scan_trail,
 )
+from config import R_ENABLED  # 14 Dec 2026: False = Broker R no longer enters trades
 from market_hours import is_market_closed
 from notifier import send_telegram_message
 from storage import close_trade_row_r, get_last_close_ts_r, get_latest_ta_short_forecast, get_open_trade_r, get_open_trades_r
@@ -50,7 +51,7 @@ POSITION_CHECK_SECONDS = 3  # live: how often the open position is read from for
 
 def entry_possible(now: datetime) -> bool:
     """A fresh Broker R entry is allowed right now: market open, 7am-5pm ET weekday, not paused for R."""
-    return not is_market_closed() and in_window(now) and trading_pause_reason(now, "R") is None
+    return R_ENABLED and not is_market_closed() and in_window(now) and trading_pause_reason(now, "R") is None
 
 
 class RTickTrader:
@@ -89,7 +90,7 @@ class RTickTrader:
 
     def entry_ok(self, now: datetime) -> bool:
         if time.monotonic() - self._entry_ok_at >= GATE_CACHE_SECONDS:
-            self._entry_ok_value = not is_market_closed() and in_window(now) and not self._is_paused(now)
+            self._entry_ok_value = R_ENABLED and not is_market_closed() and in_window(now) and not self._is_paused(now)
             self._entry_ok_at = time.monotonic()
         return self._entry_ok_value
 
