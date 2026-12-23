@@ -569,11 +569,15 @@ class Watcher:
         if self.last_quote is not None:
             exit_price = float(self.last_quote["bid" if is_buy else "ask"])
             if (is_buy and exit_price >= limit_price) or (not is_buy and exit_price <= limit_price):
-                self._note(
-                    f"overnight-tp-skip-{trade['id']}",
-                    f"#{trade['id']}: past 5pm ET and the trade is already beyond +${OVERNIGHT_TP_DISTANCE:.0f} (exit price ${exit_price:.2f}, "
-                    f"target ${limit_price:.2f}) -- no take-profit attached; the stop stays at ${float(stop['TriggerPrice']):.2f}.",
-                    every_minutes=60.0,
+                # Already at or beyond +$OVERNIGHT_TP_DISTANCE when the window closes: take the profit now (user rule, 23 Dec 2026).
+                closed = self._close_at_market(trade, position)
+                if closed is None:
+                    self._tp_try_at = 0.0  # not confirmed closed: look again on the next step
+                    return
+                fill, close_order_id = closed
+                self._finish(
+                    trade, fill, datetime.now(timezone.utc), None, "overnight take-profit", close_order_id,
+                    note=f"\n(outside the 7am-5pm ET window and already beyond +${OVERNIGHT_TP_DISTANCE:.0f}: closed at market to take the profit)",
                 )
                 return
         placed = self.client.attach_take_profit(
