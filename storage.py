@@ -1534,6 +1534,26 @@ def set_forex_b_stop_order(trade_id: int, stop_order_id) -> None:
         cur.execute("UPDATE forex_b_trades SET forex_stop_order_id = %s WHERE id = %s", (str(stop_order_id), trade_id))
 
 
+def get_forex_b_overnight_tp(trade_id: int) -> dict | None:
+    """The overnight take-profit recorded for a live Broker F trade ({"limit_order_id", "price"}), or None."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT entry_context -> 'overnight_tp' FROM forex_b_trades WHERE id = %s", (trade_id,))
+        row = cur.fetchone()
+    return row[0] if row and row[0] else None
+
+
+def set_forex_b_overnight_tp(trade_id: int, info: dict | None) -> None:
+    """Records (or, with None, removes) the overnight take-profit of a live Broker F trade inside its entry_context."""
+    with get_connection() as conn, conn.cursor() as cur:
+        if info is None:
+            cur.execute("UPDATE forex_b_trades SET entry_context = entry_context - 'overnight_tp' WHERE id = %s", (trade_id,))
+        else:
+            cur.execute(
+                "UPDATE forex_b_trades SET entry_context = COALESCE(entry_context, '{}'::jsonb) || %s::jsonb WHERE id = %s",
+                (json.dumps({"overnight_tp": info}), trade_id),
+            )
+
+
 def get_forex_b_order_ids() -> set[str]:
     """forex.com OrderIds of every live Broker F position ever opened, so forex_broker's poll close-check never adopts one
     of them as a 'Manual' trade."""

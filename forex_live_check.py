@@ -78,6 +78,19 @@ def main() -> int:
             moved = (pos or {}).get("StopOrder")
             check("move the stop in place", bool(moved) and moved["OrderId"] == stop["OrderId"] and abs(float(moved["TriggerPrice"]) - (fill - 15)) < 0.011,
                   f"now {moved}")
+            # overnight take-profit (23 Dec 2026): a limit added to a position that already has a stop must keep that stop
+            tp = client.attach_take_profit(oid, (moved or stop)["OrderId"], "buy", fill - 15, fill + 10, quantity=QTY)
+            pos = next((p for p in positions(client) if p["OrderId"] == oid), None)
+            check("attach a take-profit next to the existing stop",
+                  bool((pos or {}).get("LimitOrder")) and bool((pos or {}).get("StopOrder")),
+                  f"limit {tp}; position shows limit {(pos or {}).get('LimitOrder')} stop {(pos or {}).get('StopOrder')}")
+            if (pos or {}).get("LimitOrder"):
+                client.cancel_order(pos["LimitOrder"]["OrderId"])
+                time.sleep(1)
+                pos = next((p for p in positions(client) if p["OrderId"] == oid), None)
+                check("cancel the take-profit, the stop stays", pos is not None and not pos.get("LimitOrder") and bool(pos.get("StopOrder")),
+                      f"position now {pos}")
+            moved = (pos or {}).get("StopOrder") or moved
             client.cancel_order((moved or stop)["OrderId"])
             time.sleep(1)
             pos = next((p for p in positions(client) if p["OrderId"] == oid), None)

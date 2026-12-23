@@ -299,3 +299,9 @@ TUNING_PAUSED_UNTIL = "2026-12-28"
 R_ENABLED = False
 # Broker B/F fades blocked at ADX < adx_chop (added 29 Nov) -- reverted: Broker F -$44.22 on 22 trades since 30 Nov, below the -$40 line. False = off.
 FADE_LOW_ADX_BLOCK = False
+
+# Overnight take-profit (Broker F live only, added 23 Dec 2026, user request): once the 7am-5pm ET entry window has closed, an open live
+# position gets a take-profit at entry +/- OVERNIGHT_TP_DISTANCE next to its stop, so a move after 5pm is not missed while nothing watches
+# the price. Removed again when the next entry window opens, so the normal trailing stop takes over.
+OVERNIGHT_TP_ENABLED = True
+OVERNIGHT_TP_DISTANCE = 10.0
