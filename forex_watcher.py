@@ -88,7 +88,7 @@ from broker_b import (
     armed_candidates,
     evaluate_gates,
 )
-from config import ADX_PERIOD, ATR_PERIOD, INTRAHOUR_SWING_ALERT_THRESHOLD, RSI_PERIOD
+from config import ADX_PERIOD, ATR_PERIOD, INTRAHOUR_SWING_ALERT_THRESHOLD, OVERNIGHT_TP_DISTANCE, OVERNIGHT_TP_ENABLED, RSI_PERIOD
 from data_fetcher import fetch_gold_candles, gold_adx_rising_from_candles, gold_rsi_adx_atr_from_candles
 from entry_context import DISPLAY_TZ as ENTRY_TZ
 from entry_context import _num, build_exit_context, level_distances, shadow_bias_adx, shadow_candle_pattern, shadow_quiet_market, shadow_stretched
@@ -108,7 +108,9 @@ from storage import (
     forex_lease_release,
     forex_lease_status,
     get_forex_b_heartbeat,
+    get_forex_b_overnight_tp,
     get_pending_forex_b_commands,
+    set_forex_b_overnight_tp,
     set_forex_b_stop_order,
     touch_forex_b_heartbeat,
     forex_b_level_history,
@@ -155,6 +157,7 @@ BLOCKED_NOTICE_MIN_SECONDS = 60  # per rule/level: one blocked-entry Telegram no
 PROFIT_MARKER = "\U0001f7e9 "
 LOSS_MARKER = "\U0001f7e5 "
 
+OVERNIGHT_TP_RETRY_SECONDS = 30  # attaching / removing the overnight take-profit is retried this often
 MIN_STOP_STEP = 0.5  # the platform stop is only moved when the new level is at least this much better ($ per oz)
 
 COLUMNS = ["datetime", "open", "high", "low", "close"]
@@ -475,6 +478,8 @@ class Watcher:
                 set_forex_b_stop_order(trade["id"], placed["stop_order_id"])
                 _send(_message(trade["id"], f"stop was missing -- re-attached at ${placed['stop_price']:.2f}.", self.mode))
                 return
+            if trade.get("_overnight_tp") or position.get("LimitOrder"):
+                return  # an overnight take-profit is attached: moving the stop could drop it, so the stop stays as set at 5pm
             current = float(stop["TriggerPrice"])
             better = desired_stop - current if is_buy else current - desired_stop
             if better >= MIN_STOP_STEP:
@@ -494,6 +499,12 @@ class Watcher:
     def _close_at_market(self, trade: dict, position: dict) -> tuple[float, object] | None:
         """Cancels the platform stop (so it cannot fire against the close) and closes at market. Returns (fill price, close
         order id), or None if the close is not confirmed -- the position is then re-read on the next tick."""
+        limit = position.get("LimitOrder")
+        if limit:
+            try:
+                self.client.cancel_order(limit["OrderId"])
+            except ForexClientError as e:
+                log.warning("could not cancel take-profit %s before closing #%s: %s", limit["OrderId"], trade["id"], e)
         stop = position.get("StopOrder")
         if stop:
             try:
@@ -514,6 +525,87 @@ class Watcher:
             ))
         return result["fill_price"], result["order_id"]
 
+    # --- overnight take-profit (23 Dec 2026) -----------------------------------------------------------------------
+
+    def _overnight_tp(self, now: datetime) -> None:
+        """Live only. While the 7am-5pm ET entry window is closed, an open position gets a take-profit at entry +/-
+        OVERNIGHT_TP_DISTANCE next to its stop (nothing watches the price overnight, so a move would be missed); when the window
+        opens again the take-profit is removed and the normal trailing stop takes over. Never raises: a failure is noted and retried."""
+        trade = self.open_trade
+        if not OVERNIGHT_TP_ENABLED or trade is None or self.mode != "live" or not trade.get("forex_order_id"):
+            return
+        if time.monotonic() - getattr(self, "_tp_try_at", 0.0) < OVERNIGHT_TP_RETRY_SECONDS:
+            return
+        self._tp_try_at = time.monotonic()
+        try:
+            tp = get_forex_b_overnight_tp(trade["id"])
+            trade["_overnight_tp"] = tp
+            in_window = _within_entry_window(now)
+            if tp and in_window and not is_market_closed():
+                self._remove_overnight_tp(trade, tp)
+            elif not tp and not in_window:
+                self._attach_overnight_tp(trade, now)
+        except Exception as e:
+            log.exception("overnight take-profit check failed")
+            self._note(f"overnight-tp-{trade['id']}", f"#{trade['id']}: overnight take-profit check failed ({type(e).__name__}: {str(e)[:160]}) -- retrying.", every_minutes=10.0)
+
+    def _attach_overnight_tp(self, trade: dict, now: datetime) -> None:
+        position = self._live_position(trade)
+        if position is None:
+            return  # gone from forex.com: _check_exit records the close
+        is_buy = trade["trade_type"] == "Buy"
+        direction = "buy" if is_buy else "sell"
+        entry = float(trade["entry_price"])
+        limit_price = round(entry + OVERNIGHT_TP_DISTANCE if is_buy else entry - OVERNIGHT_TP_DISTANCE, 2)
+        existing = position.get("LimitOrder")
+        if existing:  # a take-profit is already on the position (e.g. a call whose answer was lost): just record it
+            info = {"limit_order_id": existing.get("OrderId"), "price": float(existing.get("TriggerPrice", limit_price))}
+            set_forex_b_overnight_tp(trade["id"], info)
+            trade["_overnight_tp"] = info
+            return
+        stop = position.get("StopOrder")
+        if not stop:
+            return  # no stop on the position: _sync_platform_stop re-attaches it first; the take-profit follows next try
+        if self.last_quote is not None:
+            exit_price = float(self.last_quote["bid" if is_buy else "ask"])
+            if (is_buy and exit_price >= limit_price) or (not is_buy and exit_price <= limit_price):
+                self._note(
+                    f"overnight-tp-skip-{trade['id']}",
+                    f"#{trade['id']}: past 5pm ET and the trade is already beyond +${OVERNIGHT_TP_DISTANCE:.0f} (exit price ${exit_price:.2f}, "
+                    f"target ${limit_price:.2f}) -- no take-profit attached; the stop stays at ${float(stop['TriggerPrice']):.2f}.",
+                    every_minutes=60.0,
+                )
+                return
+        placed = self.client.attach_take_profit(
+            int(trade["forex_order_id"]), stop["OrderId"], direction, float(stop["TriggerPrice"]), limit_price
+        )
+        info = {"limit_order_id": placed["limit_order_id"], "price": placed["limit_price"]}
+        set_forex_b_overnight_tp(trade["id"], info)
+        trade["_overnight_tp"] = info
+        _send(_message(
+            trade["id"],
+            f"outside the 7am-5pm ET window: overnight take-profit attached at ${placed['limit_price']:.2f} "
+            f"(entry ${entry:.2f} {'+' if is_buy else '-'} ${OVERNIGHT_TP_DISTANCE:.0f}); the stop stays at ${float(stop['TriggerPrice']):.2f} "
+            f"and is not moved until the next 7am window.",
+            self.mode,
+        ))
+
+    def _remove_overnight_tp(self, trade: dict, tp: dict) -> None:
+        position = self._live_position(trade)
+        if position is None:
+            return
+        limit = position.get("LimitOrder")
+        order_id = (limit or {}).get("OrderId") or tp.get("limit_order_id")
+        if limit or tp.get("limit_order_id"):
+            self.client.cancel_order(order_id)
+        set_forex_b_overnight_tp(trade["id"], None)
+        trade["_overnight_tp"] = None
+        _send(_message(
+            trade["id"],
+            f"the 7am window is open again: overnight take-profit ${float(tp['price']):.2f} removed; the normal trailing stop resumes.",
+            self.mode,
+        ))
+
     def _record_platform_close(self, trade: dict, now: datetime) -> None:
         """The position is gone from forex.com: its stop order triggered (or someone closed it by hand)."""
         closing = None
@@ -522,7 +614,13 @@ class Watcher:
         except Exception:
             log.exception("could not read the closing trade")
         if closing is not None:
-            self._finish(trade, closing["price"], closing["closed_at"] or now, None, "platform stop", closing["order_id"])
+            reason = "platform stop"
+            tp = trade.get("_overnight_tp")
+            if tp:
+                is_buy = trade["trade_type"] == "Buy"
+                hit_tp = closing["price"] >= float(tp["price"]) - 0.5 if is_buy else closing["price"] <= float(tp["price"]) + 0.5
+                reason = "overnight take-profit" if hit_tp else "platform stop"
+            self._finish(trade, closing["price"], closing["closed_at"] or now, None, reason, closing["order_id"])
             return
         exit_side = self.feed.side(_exit_side(trade["trade_type"]))
         estimate = float(exit_side.iloc[-1]["close"])
@@ -815,6 +913,7 @@ class Watcher:
         if time.monotonic() - self.commands_at >= COMMAND_CHECK_SECONDS:
             self.commands_at = time.monotonic()
             self._handle_commands(now)
+        self._overnight_tp(now)  # time-driven, so it also runs when no ticks arrive (the 5-6pm daily break)
         if not fresh or self.last_quote is None:
             return
         if self.open_trade is not None:

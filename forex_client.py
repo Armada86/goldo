@@ -545,6 +545,47 @@ class ForexClient:
         leg = self._stop_leg(stop_price, "sell" if direction == "buy" else "buy", quantity, stop_order_id)
         return self._update_stop(order_id, direction, leg, quantity, f"move stop {stop_order_id} to {stop_price:.2f}")
 
+    def attach_take_profit(
+        self, order_id, stop_order_id, direction: str, stop_price: float, limit_price: float, *, quantity: float | None = None
+    ) -> dict:
+        """Adds a take-profit (limit) at `limit_price` to the open position `order_id`, keeping its existing stop `stop_order_id`
+        at `stop_price` (the stop leg carries its own OrderId, the same way move_stop does; the limit leg is new, OrderId 0).
+        UNVERIFIED on a position that already has a stop -- forex_live_check.py exercises it. Same XAU/USD lock and
+        single-attempt POST as the other order calls. Returns {"limit_order_id", "limit_price"}."""
+        direction = direction.lower()
+        if direction not in ("buy", "sell"):
+            raise ForexClientError(f"direction must be 'buy' or 'sell', got {direction!r}")
+        quantity = TRADE_QUANTITY if quantity is None else quantity
+        self._assert_tradable_market()
+        order_id, stop_order_id = int(order_id), int(stop_order_id)
+        self._wait_for_position(order_id)
+        exit_direction = "sell" if direction == "buy" else "buy"
+        price = self.get_price(TRADABLE_MARKET_NAME)
+        what = f"take-profit {limit_price:.2f} on position {order_id}"
+        data = self._post_once(
+            "order/updatetradeorder",
+            {
+                "OrderId": order_id,
+                "MarketId": TRADABLE_MARKET_ID,
+                "Currency": "USD",
+                "AutoRollover": False,
+                "Direction": direction,
+                "Quantity": quantity,
+                "BidPrice": price,
+                "OfferPrice": price,
+                "TradingAccountId": self._trading_account_id,
+                "IfDone": [{
+                    "Stop": self._stop_leg(stop_price, exit_direction, quantity, stop_order_id),
+                    "Limit": self._stop_leg(limit_price, exit_direction, quantity),
+                }],
+            },
+            what,
+        )
+        limits = [o for o in data.get("Orders") or [] if o.get("OrderId") != order_id and o.get("OrderTypeId") == 3]
+        if not limits:
+            raise ForexOrderUncertainError(f"{what} returned no limit order -- check the demo account; response: {data}")
+        return {"limit_order_id": limits[0]["OrderId"], "limit_price": float(limits[0]["TriggerPrice"])}
+
     def cancel_order(self, order_id) -> None:
         """Cancels a resting order (e.g. a position's stop) by its OrderId (UNVERIFIED -- see above)."""
         data = self._post_once(
