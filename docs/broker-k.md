@@ -9,7 +9,7 @@ bid/ask bar requests it shares with the other brokers.
 
 | | |
 |---|---|
-| Entry check | once per poll, 7:00am-5:00pm ET weekdays, no trade open, using the poll's own 15-min gold candles (forming candle included, no extra call) |
+| Entry check | once per poll, 8:00am-5:00pm ET weekdays (first entry hour moved from 7 to 8 on 26 Dec 2026, `config.K_ENTRY_START_HOUR`; the 7 AM entries lost $69.57 live / $34.70 replayed), no trade open, using the poll's own 15-min gold candles (forming candle included, no extra call) |
 | Trend | ADX(14) >= 35 (`K_ADX_MIN`); ADX does not need to be rising |
 | Volatility | ATR(14) between $3 and $12 (`K_ATR_MIN`, `K_ATR_MAX`) |
 | Direction | RSI(14) in [50, 70] -> `Trend-buy`; in [30, 50] -> `Trend-sell` (`K_RSI_BUY_MIN/MAX`, mirrored) |
