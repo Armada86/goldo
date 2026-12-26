@@ -5,7 +5,7 @@ settings, no DXY. It obeys the Telegram "stop trading" / pause commands like the
 table (`broker_k_trades`), its own open-trade tracking, its own constants in config.py (`K_*`). Paper only: it never places
 an order anywhere.
 
-Entry (checked once per poll, 7:00am-5:00pm ET weekdays, one trade at a time, no cooldown -- the next poll after a close can
+Entry (checked once per poll, 8:00am-5:00pm ET weekdays since 26 Dec 2026 (config.K_ENTRY_START_HOUR; was 7:00am), one trade at a time, no cooldown -- the next poll after a close can
 enter again):
   - ADX(14) >= K_ADX_MIN (35) on gold's 15-min candles (the forming candle included, as the poll's own candle fetch returns
     it; ADX does not need to be rising),
@@ -62,7 +62,9 @@ from bias_filter import bias_confirms
 log = logging.getLogger("gold-monitor")
 
 DISPLAY_TZ = ZoneInfo("America/New_York")
-ENTRY_WINDOW_START_ET = time(7, 0)
+from config import K_ENTRY_START_HOUR
+
+ENTRY_WINDOW_START_ET = time(K_ENTRY_START_HOUR, 0)
 ENTRY_WINDOW_END_ET = time(17, 0)
 EXIT_BARS_MAX = 3000  # FOREX.com serves ~4000 per call; a trade is held at most a trading day
 
