@@ -129,3 +129,8 @@ Data: 7 weeks, 12 Oct - 27 Nov. Broker F live 91 trades -$45.98; R live 147 -$11
 - **Rule 2, fades need ADX >= 20: REVERT.** Broker F -$58.14 on 21 trades at the 12 Dec scorecard, -$44.22 on 22 on 14 Dec (line: -$40 at 20+ trades). The block ran as designed (no fade opened below ADX 20, about 12 touches blocked) but the removed high-ADX block did not produce the +$90 the study suggested (6 high-ADX fades: -$2). Done: `config.FADE_LOW_ADX_BLOCK = False` and a `block_rules` row with `adx_trending` 28.
 - Unchanged: Broker K (-$8.59, 14 trades), Broker A (-$8.30, 2 trades), stop and trail 15 / 10 / 10, SLA/BRA paused until 28 Dec 2026. Jobs were down 8-10 Dec (GitHub Actions billing; fixed by making the repo public).
 - Next check: the 26 Dec monthly pass/fail; the weekly scorecard and daily tripwire now run from a new start, Tue 15 Dec 2026 07:00 ET.
+
+## Decisions of 26 Dec 2026 (user, after the monthly review rerun)
+- **SLA/BRA pause extended** from 28 Dec 2026 to 11 Jan 2027 (`config.TUNING_PAUSED_UNTIL`): F has about 27 trades under the current rules, too few to tune on.
+- **RSI mid-zone entry block** (Broker B and F, RSI(14) 45 to under 55; `config.RSI_MIDZONE_BLOCK_*`): Broker F's 47 trades in the band lost $216 (40% win) against +$143 for the other 99. Kill criterion: replay about 20 blocked entries and revert if they would have made more than they cost, or if F is below -$40 from 28 Dec; review 11 Jan 2027.
+- **Not changed:** Broker A's DXY gate (replay t 0.8), a TA-bias direction filter (gap about $2.70 per trade, t 0.7), entry-hour limits, Fibonacci levels (stay off), Broker K, the spike gate, stop and trail settings.

@@ -291,7 +291,7 @@ R_MAX_TRADES_PER_LEVEL = 2       # like Broker B: a level re-arms only after a w
 # Re-enable only by setting this True AND FOREX_R_MODE=live.
 R_LIVE_ENABLED = False
 # SLA and BRA auto-tuning (stop loss / block rules) is paused until this date (ET) so the new settings can be measured; the jobs only print.
-TUNING_PAUSED_UNTIL = "2026-12-28"
+TUNING_PAUSED_UNTIL = "2027-01-11"  # extended from 2026-12-28 on 26 Dec 2026 (user decision, after the 26 Dec review)
 
 # 14 Dec 2026 (user decisions after the 12 Dec scorecard):
 # Broker R is deleted from trading: R paper -$154.30 on 163 trades since 30 Nov (-$164 since 12 Oct). False = no new R entries and no short-range TA runs;
@@ -305,3 +305,13 @@ FADE_LOW_ADX_BLOCK = False
 # the price. Removed again when the next entry window opens, so the normal trailing stop takes over.
 OVERNIGHT_TP_ENABLED = True
 OVERNIGHT_TP_DISTANCE = 10.0
+
+# RSI mid-zone entry block (26 Dec 2026, user decision, Broker B and Broker F): no new entry, fade or breakout, while gold's RSI(14, 15-min)
+# is from RSI_MIDZONE_BLOCK_MIN up to but not including RSI_MIDZONE_BLOCK_MAX. Broker F's 47 trades in that band lost $216 (40% win)
+# against +$143 for the other 99; negative in both halves of the history (-$107 / -$109), permutation p 0.007 but about 20 buckets were
+# tried, so the corrected figure is nearer 0.13: a start, not a calibration. Unknown RSI lets the trade through. Switch: RSI_MIDZONE_BLOCK_ENABLED.
+# Kill criterion: after about 20 blocked entries replay them; revert if they would have made more than they cost, or if Broker F is
+# below -$40 from 28 Dec 2026. Review 11 Jan 2027.
+RSI_MIDZONE_BLOCK_ENABLED = True
+RSI_MIDZONE_BLOCK_MIN = 45.0
+RSI_MIDZONE_BLOCK_MAX = 55.0

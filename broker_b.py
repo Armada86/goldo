@@ -485,6 +485,23 @@ def _rsi_confirms(
     )
 
 
+def _rsi_midzone_confirms(rsi_value: float | None) -> tuple[bool, str | None, str | None]:
+    """(ok, category, detail) -- blocks every rule while gold's RSI(14) is in the mid-zone band
+    (config.RSI_MIDZONE_BLOCK_MIN <= RSI < RSI_MIDZONE_BLOCK_MAX, 26 Dec 2026). Fixed dedup category with no live number; the reading
+    only goes into the Telegram text. Fails open on an unknown RSI or when the switch is off."""
+    from config import RSI_MIDZONE_BLOCK_ENABLED, RSI_MIDZONE_BLOCK_MAX, RSI_MIDZONE_BLOCK_MIN
+
+    if not RSI_MIDZONE_BLOCK_ENABLED or rsi_value is None:
+        return True, None, None
+    if RSI_MIDZONE_BLOCK_MIN <= rsi_value < RSI_MIDZONE_BLOCK_MAX:
+        return (
+            False,
+            f"RSI(14) in the no-trade mid-zone ({RSI_MIDZONE_BLOCK_MIN:g}-{RSI_MIDZONE_BLOCK_MAX:g})",
+            f"RSI(14) in the no-trade mid-zone: {rsi_value:.1f} ({RSI_MIDZONE_BLOCK_MIN:g}-{RSI_MIDZONE_BLOCK_MAX:g})",
+        )
+    return True, None, None
+
+
 def _atr_confirms(atr_value: float | None, rules: dict | None = None) -> tuple[bool, str | None, str | None]:
     """(ok, category, detail) -- blocks every rule when gold's ATR(14) on 15-min candles is at/above
     the atr_max rule: the $10 initial stop is then about one ATR wide, inside normal noise
@@ -601,6 +618,7 @@ def evaluate_gates(
     results = (
         _dxy_confirms(trade_type, dxy_readings, rules),
         _rsi_confirms(scenario_name, rsi_value, adx_value, rules),
+        _rsi_midzone_confirms(rsi_value),
         _adx_confirms(scenario_name, adx_value, rules, adx_rising),
         _atr_confirms(atr_value, rules),
         _spike_confirms(scenario_name, range_15m, atr_value, rules),
