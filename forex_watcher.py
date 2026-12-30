@@ -749,7 +749,8 @@ class Watcher:
         rules = get_block_rules()
         dxy_readings = self.context.get("dxy_readings")
         ok, _dedup, reasons = evaluate_gates(
-            scenario_name, trade_type, dxy_readings, rsi_value, adx_value, adx_rising, atr_value, range_15m, rules
+            scenario_name, trade_type, dxy_readings, rsi_value, adx_value, adx_rising, atr_value, range_15m, rules,
+            trigger_price=trigger_price, now=now, trades_table="forex_b_trades",
         )
         if not ok:
             # A level chopping around its trigger is touched many times a minute: at most one notice per level per minute.

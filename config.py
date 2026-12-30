@@ -248,7 +248,10 @@ SPIKE_RANGE_BARS = 15  # one-minute bars in the range window
 SPIKE_RANGE_MAX_DOLLARS = 10.0  # breakouts: unchanged (fades use the separate ceiling below)
 # Fades have their own, higher ceiling since 4 Nov 2026 (user approved): on 52 Broker F fades + spike-blocked fade touches, a $16 ceiling with a 3.0x
 # multiple gained +$17.68 against +$13.27 for the live $10/2.0x pair, blocking only 3 events (2 full stops). Small sample: re-check at the 28 Nov review.
-SPIKE_FADE_RANGE_MAX_DOLLARS = 16.0
+# Lowered 16 -> 10 on 30 Dec 2026 (user decision after the end-of-day review study): Broker F's 33 fades entered with a 15-min range of $10 or more
+# lost $156 (42% win), negative in both halves (-$74 / -$82), while the 88 fades below $10 made +$10. The same $10 as the breakout ceiling.
+# Kill criterion: after about 15 blocked fades replay them; revert (16) if they would have made more than they cost.
+SPIKE_FADE_RANGE_MAX_DOLLARS = 10.0
 # RSI(14) exhaustion on the two FADE rules (the breakout rules already use RSI_OVERBOUGHT/OVERSOLD above):
 # TA-Zone-sell blocked at/above the first, TA-Zone-buy at/below the second (both 68-and-up fade-sells lost).
 FADE_RSI_OVERBOUGHT_THRESHOLD = 68
@@ -316,3 +319,11 @@ OVERNIGHT_TP_DISTANCE = 10.0
 RSI_MIDZONE_BLOCK_ENABLED = True
 RSI_MIDZONE_BLOCK_MIN = 45.0
 RSI_MIDZONE_BLOCK_MAX = 55.0
+
+# Level-flip block (30 Dec 2026, user decision, Broker B and Broker F, fade rules only): no fade in the opposite direction at a level (within
+# LEVEL_FLIP_DISTANCE dollars) that already had a fade trade earlier the same ET day. A support that breaks becomes resistance (or the reverse)
+# and the opposite fade was stopped out every time: 6 level-days since 12 Oct, 6 of 6 flipped trades lost the full stop, -$90.35. Same-direction
+# re-entries (a bounce that is tried again) are not affected. Breakouts are not affected. Fails open on a database error. Switch: LEVEL_FLIP_BLOCK_ENABLED.
+# Kill criterion: after about 10 blocked flips replay them; revert if they would have made more than they cost.
+LEVEL_FLIP_BLOCK_ENABLED = True
+LEVEL_FLIP_DISTANCE = 3.0
