@@ -75,11 +75,57 @@ def _json(v):
     return json.loads(v) if isinstance(v, str) else v
 
 
+def _settings_history() -> tuple[list[dict], list[dict]]:
+    """(stop_settings_history rows, block_rules rows), oldest first, as plain dicts -- both tables are small. Empty lists when a table
+    can't be read, so a review still runs (30 Dec 2026: reviews kept judging losses against the code defaults, e.g. a -$15 fade stop
+    flagged as exceeding the "$10 stop", because the settings in force were not in the data they read)."""
+    try:
+        stops = _sql("SELECT set_ts, source, stop_loss, activation, distance FROM stop_settings_history ORDER BY set_ts")
+    except Exception:
+        stops = []
+    try:
+        rules = _sql("SELECT * FROM block_rules ORDER BY set_ts")
+    except Exception:
+        rules = []
+    return stops, rules
+
+
+def _in_force(rows: list[dict], ts: str) -> dict | None:
+    """The newest row set at or before `ts` (an ISO timestamp), or None."""
+    when = datetime.fromisoformat(ts)
+    best = None
+    for r in rows:
+        if datetime.fromisoformat(r["set_ts"]) <= when:
+            best = r
+    return best
+
+
+def _settings_in_force(stops: list[dict], rules: list[dict], open_ts: str) -> dict:
+    """What was in force when a trade opened: the stop loss / trailing stop (stop_settings_history; null = unchanged since an earlier row,
+    so the newest non-null value of each column) and the block_rules row (DXY / ADX / RSI / ATR / spike cutoffs and the fade ceiling).
+    Code constants (fade stop cap, near-level fade trail, profit lock, RSI mid-zone block, level-flip block) are NOT in these tables."""
+    when = datetime.fromisoformat(open_ts)
+    stop = {"stop_loss": None, "activation": None, "distance": None}
+    for r in stops:
+        if datetime.fromisoformat(r["set_ts"]) <= when:
+            for k in stop:
+                if r.get(k) is not None:
+                    stop[k] = float(r[k])
+    rule = _in_force(rules, open_ts)
+    out: dict = {"stop_loss_setting": stop["stop_loss"], "trail_activation": stop["activation"], "trail_distance": stop["distance"]}
+    if rule:
+        out["block_rules_id"] = int(rule["id"])
+        out["block_rules"] = {k: _num(v) for k, v in rule.items() if k not in ("id", "set_ts", "source", "changed", "n_events", "note")}
+    return out
+
+
 def get_day_trades(d: date, brokers: str = "AB") -> list[dict]:
     """Every trade of the given brokers that opened or closed on ET day `d`, oldest first, with entry_context.
 
     "AB" = Broker A + B (the original review); "F" = Broker F's live trades (forex_b_trades), which also
-    carry exit_reason, exit_context and the platform stop level."""
+    carry exit_reason, exit_context and the platform stop level. Broker B and F trades also carry `settings_in_force` (30 Dec 2026): the
+    stop loss / trailing stop setting and the block_rules row in force when the trade opened, so a review judges a stop or a gate against
+    the values that really applied, not the code defaults."""
     start, end = (x.isoformat() for x in day_bounds(d))
     trades = []
     sources = {
@@ -107,6 +153,11 @@ def get_day_trades(d: date, brokers: str = "AB") -> list[dict]:
                 "ta_forecast_id": r["ta_forecast_id"],
                 **({"exit_reason": r["exit_reason"], "stop_level": _num(r["stop_level"])} if broker == "F" else {}),
             })
+    if any(t["broker"] in ("B", "F") for t in trades):
+        stops, rules = _settings_history()
+        for t in trades:
+            if t["broker"] in ("B", "F"):
+                t["settings_in_force"] = _settings_in_force(stops, rules, t["open_ts"])
     return sorted(trades, key=lambda t: t["open_ts"])
 
 

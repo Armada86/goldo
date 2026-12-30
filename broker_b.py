@@ -135,6 +135,7 @@ notice, not one every 5-minute poll; a *different* reasons string (DXY blocks it
 still gets its own notice, since that's genuinely new information.
 """
 
+import logging
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -177,12 +178,14 @@ from storage import (
     get_ta_forecast_levels,
     get_recent_readings,
     insert_trade_b,
+    get_fade_trades_since,
     get_last_blocked_touch_ts_b,
     record_broker_b_blocked_if_new,
     trade_b_level_history,
 )
 
 DISPLAY_TZ = ZoneInfo("America/New_York")
+log = logging.getLogger(__name__)
 
 # No *new* Broker B entry outside this window (weekdays only) -- see module docstring's "Trading-hours
 # window" entry. Existing open trades are exempt; only fresh entries wait for it.
@@ -502,6 +505,45 @@ def _rsi_midzone_confirms(rsi_value: float | None) -> tuple[bool, str | None, st
     return True, None, None
 
 
+_FLIP_CACHE: dict = {}
+_FLIP_CACHE_SECONDS = 15.0
+
+
+def _level_flip_confirms(
+    scenario_name: str, trade_type: str, trigger_price: float | None, now, table: str
+) -> tuple[bool, str | None, str | None]:
+    """(ok, category, detail) -- 30 Dec 2026: blocks a fade at a level (within config.LEVEL_FLIP_DISTANCE) when the OPPOSITE
+    direction was already faded there earlier the same ET day (a broken support that turned into resistance, or the reverse).
+    Fade rules only; same-direction re-entries and breakouts are not affected. `table` is this engine's trades table. Fixed dedup
+    category with no live number; the earlier trade only goes into the Telegram text. Fails open on missing input or a database error."""
+    import time as _time
+    from config import LEVEL_FLIP_BLOCK_ENABLED, LEVEL_FLIP_DISTANCE
+
+    if not LEVEL_FLIP_BLOCK_ENABLED or scenario_name not in FADE_SCENARIOS or trigger_price is None or now is None:
+        return True, None, None
+    try:
+        local = now.astimezone(DISPLAY_TZ)
+        day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        cached = _FLIP_CACHE.get(table)
+        if cached is not None and _time.monotonic() - cached[0] < _FLIP_CACHE_SECONDS and cached[1] == day_start:
+            trades = cached[2]
+        else:
+            trades = get_fade_trades_since(table, day_start)
+            _FLIP_CACHE[table] = (_time.monotonic(), day_start, trades)
+    except Exception:
+        log.exception("level-flip check failed; letting the entry through")
+        return True, None, None
+    for earlier_type, earlier_price in trades:
+        if earlier_type != trade_type and abs(earlier_price - float(trigger_price)) <= LEVEL_FLIP_DISTANCE:
+            return (
+                False,
+                "opposite fade at a level already faded today",
+                f"opposite fade at a level already faded today: a {earlier_type} was opened at ${earlier_price:.2f} "
+                f"(within ${LEVEL_FLIP_DISTANCE:g} of ${float(trigger_price):.2f})",
+            )
+    return True, None, None
+
+
 def _atr_confirms(atr_value: float | None, rules: dict | None = None) -> tuple[bool, str | None, str | None]:
     """(ok, category, detail) -- blocks every rule when gold's ATR(14) on 15-min candles is at/above
     the atr_max rule: the $10 initial stop is then about one ATR wide, inside normal noise
@@ -610,7 +652,8 @@ def _fade_lock_level(trade: dict) -> float | None:
 
 
 def evaluate_gates(
-    scenario_name: str, trade_type: str, dxy_readings, rsi_value, adx_value, adx_rising, atr_value, range_15m, rules
+    scenario_name: str, trade_type: str, dxy_readings, rsi_value, adx_value, adx_rising, atr_value, range_15m, rules,
+    trigger_price: float | None = None, now=None, trades_table: str = "broker_b_trades",
 ) -> tuple[bool, str | None, str | None]:
     """All entry filters (DXY, RSI, ADX, ATR, spike, and the Telegram "start bias" direction filter, which is a no-op unless switched on)
     for one touch: (ok, dedup_reasons, message_reasons), the reasons joined in that order and None when ok. Shared with
@@ -622,6 +665,7 @@ def evaluate_gates(
         _adx_confirms(scenario_name, adx_value, rules, adx_rising),
         _atr_confirms(atr_value, rules),
         _spike_confirms(scenario_name, range_15m, atr_value, rules),
+        _level_flip_confirms(scenario_name, trade_type, trigger_price, now, trades_table),
         bias_confirms(trade_type),
     )
     if all(ok for ok, _category, _detail in results):
@@ -931,6 +975,7 @@ def check_broker_b_trades(prices: dict[str, float]) -> None:
         gates_ok, dedup_reasons, message_reasons = evaluate_gates(
             scenario_name, trade_type, dxy_readings, rsi_value, adx_value, adx_rising, atr_value,
             _entry_range(recent_bars_by_side[_entry_side(trade_type)]), rules,
+            trigger_price=trigger_price, now=now, trades_table="broker_b_trades",
         )
         if gates_ok:
             selected = (trigger_ts, trigger_price, trade_type, rule_name, scenario_name)

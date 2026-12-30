@@ -1585,6 +1585,19 @@ def forex_b_level_history(ta_forecast_id: int, rule_name: str, min_win_pnl: floa
     return {"count": count, "stopped_out": stopped_out, "last_close_ts": last_close_ts}
 
 
+def get_fade_trades_since(table: str, since_ts: datetime) -> list[tuple]:
+    """(trade_type, entry_price) of every fade trade (`TA-Zone-*`) opened at or after `since_ts` in `table` ('broker_b_trades' or
+    'forex_b_trades') -- the level-flip block in broker_b.py. Open trades count."""
+    if table not in ("broker_b_trades", "forex_b_trades"):
+        raise ValueError(table)
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"SELECT trade_type, entry_price FROM {table} WHERE rule_name LIKE 'TA-Zone-%%' AND open_ts >= %s",
+            (since_ts,),
+        )
+        return [(t, float(p)) for t, p in cur.fetchall() if p is not None]
+
+
 def get_last_close_ts_forex_b() -> datetime | None:
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT MAX(close_ts) FROM forex_b_trades")

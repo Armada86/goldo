@@ -95,6 +95,9 @@ Run on weekdays shortly after the 5:00 PM ET close (a Claude Code Routine invoke
    `entry_context`, the `alerts` around `open_ts` (A) or its `ta_forecasts` row (B), `readings` and the
    `broker_*_blocked` tables. Cover: why it fired, entry quality (RSI/ADX/DXY/spread/timing), how the exit
    behaved (initial vs trailing stop, how much was given back), and whether it matched the rule's intent.
+   **Judge stops and gates against `settings_in_force` on each B/F trade (30 Dec 2026)**: the stop loss / trailing stop setting and the
+   `block_rules` row in force when it opened. Never against the code defaults (a -$15 loss under a $15 setting is the stop working, not a miss).
+   Code-only rules are not in that field: the fade stop cap $15, the near-level fade trail, the +$20 profit lock, the RSI 45-55 block and the level-flip block.
 3. Write what was **good**, what was **bad**, and what **could be improved or changed** (a rule, filter,
    threshold, stop setting) — as observations only. Note sample size; one day is anecdote. Never edit code
    or change settings; proposals stay prose for the user.
